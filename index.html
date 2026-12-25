@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Perfect Bead</title>
+<meta name="claude:search" content="Perfect Bead is a pass-and-play welding contest for one to six players. Each player drags a torch along a steel joint, holding a steady speed and distance, over three rounds. A press then pulls every weld until it breaks, and the most total pounds wins. Red welding-shop look, with a dark helmet view, sparks and sound.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Saira:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light;--red:#a52a1c;--deep:#4a120d;--steel:#e4e7e6;--ink:#231513;--arc:#8fe6ff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--red);color:#fff;font:16px/1.45 Saira,system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column}
+[hidden]{display:none!important}
+header{display:flex;align-items:center;gap:14px;padding:8px 16px}
+h1{font:400 26px/1 "Saira Stencil One",Impact,sans-serif;margin:0}
+#where{flex:1;text-align:right;font-weight:600}
+main{flex:1;position:relative;min-height:0;background:var(--deep)}
+#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block;cursor:crosshair}
+button{font:600 17px/1.2 Saira,system-ui,sans-serif;min-height:46px;padding:9px 20px;border-radius:5px;border:2px solid var(--ink);background:var(--red);color:#fff;cursor:pointer}
+button:hover{background:#86200f}
+button.plain{background:transparent;color:var(--ink)}
+button.plain:hover{background:#cfd4d3}
+header button{border-color:#fff;min-height:44px;padding:6px 14px;font-size:15px}
+:focus-visible{outline:3px solid var(--arc);outline-offset:2px}
+#over{position:absolute;inset:0;overflow:auto;display:flex;padding:14px 16px}
+#card{margin:auto;width:min(620px,100%);background:var(--steel);color:var(--ink);border-radius:8px;padding:clamp(18px,3vw,30px);box-shadow:0 8px 0 #1c0705}
+#card.wide{width:min(980px,100%)}
+h2{font:400 clamp(30px,5vw,44px)/1.05 "Saira Stencil One",Impact,sans-serif;margin:0 0 10px;overflow-wrap:anywhere}
+p{margin:0 0 14px;max-width:62ch}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+#names{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:8px;margin:0 0 10px}
+.who{display:flex;align-items:center;gap:8px}
+.who i,.pl i{flex:none;width:18px;height:18px;border-radius:50%;border:2px solid var(--ink)}
+.who input{flex:1;font:600 16px Saira,system-ui,sans-serif;padding:10px;min-height:44px;border:2px solid var(--ink);border-radius:5px;background:#fff;color:var(--ink)}
+.who button{padding:0;width:44px;min-height:44px}
+label.bot{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:600}
+label.bot input{width:22px;height:22px;accent-color:var(--red)}
+#gauges{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:8px 16px 12px}
+.g b{display:block;font-size:15px}
+.bar{position:relative;height:20px;border-radius:4px;background:var(--deep);overflow:hidden}
+.bar s{position:absolute;inset:0 39%;background:#e4e7e6}
+.bar u{position:absolute;top:0;bottom:0;width:6px;margin-left:-3px;left:50%;background:var(--arc);border:1px solid #06222b}
+.ends{display:flex;justify-content:space-between;font-size:13px}
+.pl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:8px 0;border-top:2px solid #b7bdbb;align-items:center}
+.pl .n{display:flex;align-items:center;gap:8px;font-weight:600;overflow-wrap:anywhere}
+.pl output{font-weight:800;font-size:22px;font-variant-numeric:tabular-nums}
+.pl canvas{grid-column:1/-1;width:100%;height:64px;display:block}
+.pl small{grid-column:1/-1;font-size:14px;min-height:21px}
+.pl .tot{grid-column:1/-1;height:22px;background:#c3c9c7;border-radius:3px;overflow:hidden}
+.pl .tot div{height:100%}
+@media(max-width:520px){h1{font-size:21px}header{gap:8px;padding:6px 12px}#where{font-size:14px;line-height:1.2}}
+</style>
+</head>
+<body>
+<header><h1>Perfect Bead</h1><div id="where"></div><button id="mute" aria-pressed="false">Sound on</button></header>
+<main><canvas id="c" aria-label="Welding table"></canvas><div id="over"><div id="card" aria-live="polite"></div></div></main>
+<div id="gauges">
+ <div class="g"><b>Distance</b><div class="bar"><s></s><u id="gd"></u></div><div class="ends"><span>Too close</span><span>Too far</span></div></div>
+ <div class="g"><b>Travel speed</b><div class="bar"><s></s><u id="gs"></u></div><div class="ends"><span>Too slow</span><span>Too fast</span></div></div>
+</div>
+<script>
+{
+const $=i=>document.getElementById(i),cv=$('c'),g=cv.getContext('2d'),card=$('card');
+const N=80,X0=60,A=100,END=930,IDEAL=100,GAP=20,MAX=60000;
+const COL=['#d8432b','#2f7fc1','#e3b21c','#6f4aa8','#2b9a8b','#e07bab'];
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const ROUNDS=[
+ {n:'Flat plate',d:'A straight joint. Hold the torch a little above the steel and glide to the right.',f:()=>360},
+ {n:'Over the hump',d:'The steel curves up and back down. Follow it without letting your distance change.',f:x=>360-95*Math.sin(Math.PI*Math.min(1,Math.max(0,(x-A)/800)))},
+ {n:'Stick rod',d:'The rod melts and gets shorter as you weld. Keep feeding it down toward the steel.',f:()=>360,burn:10}
+];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const lb=n=>Math.round(n).toLocaleString('en-US')+' lb';
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem('bead-'+k))??d}catch{return d}};
+const save=(k,v)=>{try{localStorage.setItem('bead-'+k,JSON.stringify(v))}catch{}};
+
+/* match state: plain JSON, so an update to the page can put a match back */
+let S={phase:'menu',names:load('names',['','']),bot:load('bot',false),players:[],round:0,turn:0,welds:[]};
+let W=null,practice=false,dark=0,sparks=[],press=0;
+
+/* ---------- welding ---------- */
+const newWeld=r=>({r,x:X0,y:ROUNDS[r].f(X0)-45,tx:X0,ty:ROUNDS[r].f(X0)-45,held:false,begun:false,done:false,arc:false,stuck:false,t:0,v:0,gap:45,
+ dep:Array(N).fill(0),gs:Array(N).fill(0),flaw:Array(N).fill(0),when:Array(N).fill(-99)});
+const bin=x=>x>=A&&x<A+N*10?Math.floor((x-A)/10):-1;
+function step(w,dt){
+ if(!w.begun||w.done)return;
+ const R=ROUNDS[w.r],px=w.x;w.t+=dt;
+ if(R.burn&&w.arc){w.y-=R.burn*dt;w.ty-=R.burn*dt}
+ const k=1-Math.exp(-dt/.05);
+ w.x+=(w.tx-w.x)*k;w.y+=(w.ty-w.y)*k;w.x=clamp(w.x,X0-20,END+5);
+ let gap=R.f(w.x)-w.y;
+ if(gap<2){w.y=R.f(w.x)-2;w.ty=Math.min(w.ty,w.y);gap=2;if(!w.stuck&&w.held)clunk();w.stuck=true}
+ else if(gap>8)w.stuck=false;
+ w.gap=gap;
+ w.v+=((w.x-px)/dt-w.v)*(1-Math.exp(-dt/.12));
+ const was=w.arc;w.arc=w.held&&!w.stuck&&gap<60;
+ if(w.arc&&!was){const b=bin(w.x);if(b>0&&w.dep.some(d=>d>0))for(let i=b-1;i<=Math.min(b+1,N-1);i++)w.flaw[i]=1}
+ if(w.arc){
+  const n=Math.max(1,Math.ceil(Math.abs(w.x-px)/4));
+  for(let i=1;i<=n;i++){const b=bin(px+(w.x-px)*i/n);if(b>=0){w.dep[b]+=dt/n;w.gs[b]+=gap*dt/n;w.when[b]=w.t}}
+ }
+ if(w.x>=END||w.t>30){w.done=true;w.arc=false}
+}
+/* Weld strength: mostly the average of the whole bead, partly its weakest half inch */
+function grade(w){
+ const r=w.dep.map((_,i)=>{let s=0,n=0;for(let j=i-1;j<=i+1;j++)if(j>=0&&j<N){s+=w.dep[j]/(10/IDEAL);n++}return s/n});
+ const gp=w.dep.map((d,i)=>d?w.gs[i]/d:0);
+ const q=r.map((v,i)=>!w.dep[i]?0:Math.exp(-((Math.log(v)/.6)**2))*Math.exp(-(((gp[i]-GAP)/18)**2))*(w.flaw[i]?.4:1));
+ const avg=a=>a.reduce((s,v)=>s+v,0)/a.length;
+ let lo=9,at=0;for(let i=0;i<=N-5;i++){const m=avg(q.slice(i,i+5));if(m<lo){lo=m;at=i}}
+ const cut=a=>avg(a.slice(at,at+5)),mr=cut(r),mg=cut(gp);
+ const why=w.dep.slice(at,at+5).filter(d=>!d).length>1?'It broke where the bead has a gap.'
+  :w.flaw.slice(at,at+5).some(Boolean)?'It broke where the arc stopped and started again.'
+  :lo>.8?'A clean bead all the way. Even its weakest spot was strong.'
+  :Math.abs(Math.log(mr)/.6)>Math.abs(mg-GAP)/18?(mr<1?'It broke at a thin spot, where the torch moved too fast.':'It broke where the steel overheated, because the torch moved too slowly.')
+  :mg>GAP?'It broke at a bubbly spot, where the torch was too far away.':'It broke where the torch was too close to the steel.';
+ return{hold:MAX*(.65*avg(q)+.35*lo),at:at+2,why};
+}
+function botWeld(r){
+ const w=newWeld(r),a=Math.random()*9,b=Math.random()*9,amp=.25+Math.random()*.2;
+ for(let i=0;i<N;i++){w.dep[i]=.1*Math.exp(amp*Math.sin(i/7+a)+(Math.random()-.5)*.25);w.gs[i]=w.dep[i]*(GAP+9*Math.sin(i/11+b))}
+ return w;
+}
+const pack=w=>({r:w.r,dep:w.dep,gs:w.gs,flaw:w.flaw,...grade(w)});
+
+/* ---------- sound ---------- */
+let ac,noise,hiss,filt,mute=load('mute',false);
+function audio(){
+ if(ac){ac.resume?.();return}
+ try{ac=new AudioContext();const b=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),d=b.getChannelData(0);
+ for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(Math.random()<.02?1:.35);
+ noise=b;const s=ac.createBufferSource();s.buffer=b;s.loop=true;filt=ac.createBiquadFilter();filt.type='bandpass';filt.Q.value=.7;hiss=ac.createGain();hiss.gain.value=0;
+ s.connect(filt).connect(hiss).connect(ac.destination);s.start()}catch{ac=null}
+}
+function hit(f,vol,len){if(!ac||mute)return;const s=ac.createBufferSource(),q=ac.createBiquadFilter(),v=ac.createGain();s.buffer=noise;q.type='lowpass';q.frequency.value=f;
+ v.gain.setValueAtTime(vol,ac.currentTime);v.gain.exponentialRampToValueAtTime(.001,ac.currentTime+len);s.connect(q).connect(v).connect(ac.destination);s.start();s.stop(ac.currentTime+len)}
+const clunk=()=>hit(300,.9,.15),snap=()=>{hit(2600,1,.3);hit(180,1,.5)};
+function hum(){if(!ac)return;const on=W&&W.arc&&!mute;
+ hiss.gain.setTargetAtTime(on?.16+Math.random()*.2:0,ac.currentTime,.015);
+ if(on)filt.frequency.setTargetAtTime(clamp(3400-W.gap*45,500,3400),ac.currentTime,.05)}
+const showMute=()=>{$('mute').textContent=mute?'Sound off':'Sound on';$('mute').setAttribute('aria-pressed',mute)};
+$('mute').onclick=()=>{mute=!mute;save('mute',mute);showMute()};showMute();
+
+/* ---------- drawing ---------- */
+let w=0,h=0,sc=1,cam=0,oy=0;
+function size(){const b=cv.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);w=b.width;h=b.height;cv.width=w*d;cv.height=h*d;g.setTransform(d,0,0,d,0,0);sc=w/(w<700?560:1000);oy=h*.64/sc-360}
+const sizer=new ResizeObserver(size);sizer.observe(cv);size();
+function heat(a){return a<.35?'#fff6d2':a<.9?'#ffc14d':a<1.6?'#f4702a':a<2.6?'#a83a22':null}
+function bead(c,wd,f,now,hotOnly){
+ for(let i=0;i<N;i++){if(!wd.dep[i])continue;
+  const r=wd.dep[i]/.1,x=A+i*10+5,y=f(x),gp=wd.gs[i]/wd.dep[i],hot=now==null?null:heat(now-wd.when[i]);
+  if(hotOnly&&!hot)continue;
+  const ry=clamp(4+7*Math.pow(r,.7),4,21),rx=clamp(7+2.5*r,8,15);
+  c.fillStyle=hot||(r>2?'#4d4552':r>1.45?'#6d6f96':r<.6?'#a9a49b':['#b79d6c','#a9998a','#8f98a8'][i%3]);
+  c.beginPath();c.ellipse(x,y,rx,ry,0,0,7);c.fill();
+  if(!hot){c.strokeStyle='#2b2423';c.lineWidth=1.3;c.beginPath();c.ellipse(x,y,rx,ry,0,-1.4,1.4);c.stroke();
+   c.strokeStyle='#ffffff88';c.beginPath();c.ellipse(x,y,rx*.7,ry*.7,0,3.6,4.9);c.stroke();
+   if(gp>33||wd.flaw[i]){c.fillStyle='#1d1413';for(let k=0;k<3;k++){c.beginPath();c.arc(x-4+k*4,y-3+((i*7+k*5)%7),1.7,0,7);c.fill()}}}
+ }
+}
+function scene(){
+ g.save();g.scale(sc,sc);const H=h/sc,V=w/sc;
+ /* red welding curtain */
+ for(let i=0;i*70<V+70;i++){const x=i*70,q=g.createLinearGradient(x,0,x+70,0);q.addColorStop(0,'#7c1d12');q.addColorStop(.45,'#c23c25');q.addColorStop(1,'#7c1d12');g.fillStyle=q;g.fillRect(x,0,71,H)}
+ g.fillStyle='#c9cdcc';g.fillRect(0,14,V,9);g.fillStyle='#5b1b13';for(let x=35;x<V;x+=70){g.beginPath();g.arc(x,19,9,0,7);g.fill()}
+ const r=W?W.r:0,f=ROUNDS[r].f,goal=W?clamp(W.x-V*.45,0,1000-V):0;cam+=(goal-cam)*.12;
+ g.translate(-cam,oy);
+ /* bench */
+ g.fillStyle='#54433d';g.fillRect(-50,455,1100,30);g.fillStyle='#7d675e';g.fillRect(-50,455,1100,6);g.fillStyle='#35241f';g.fillRect(-50,485,1100,H);
+ g.fillStyle='#4a3630';for(const x of[120,820])g.fillRect(x,485,60,H);
+ /* plate */
+ const path=(d,a,b)=>{g.beginPath();g.moveTo(a,f(a)+d);for(let x=a;x<=b;x+=10)g.lineTo(x,f(x)+d)};
+ path(-34,30,970);g.lineTo(970,455);g.lineTo(30,455);g.closePath();const q=g.createLinearGradient(0,260,0,455);q.addColorStop(0,'#c5cccd');q.addColorStop(.5,'#8f999c');q.addColorStop(1,'#626c70');g.fillStyle=q;g.fill();
+ path(-34,30,970);g.strokeStyle='#eef3f3';g.lineWidth=3;g.stroke();
+ path(0,30,970);g.strokeStyle='#2a2f31';g.lineWidth=6;g.stroke();
+ g.strokeStyle='#3d4648';g.lineWidth=2;for(const x of[A,A+800]){g.setLineDash([5,5]);g.beginPath();g.moveTo(x,f(x)-34);g.lineTo(x,455);g.stroke()}g.setLineDash([]);
+ g.fillStyle='#1f2628';g.font='600 15px Saira,sans-serif';g.fillText('start',42,f(60)+34);g.fillText('end',920,f(940)+34);
+ if(W){bead(g,W,f,W.t);torch(W)}
+ g.restore();
+ dark+=((W&&W.arc?1:0)-dark)*(calm?.06:.16);
+ if(W){
+  const sx=(W.x-cam)*sc,sy=(f(W.x)+oy)*sc,R=Math.max(w,h);
+  if(dark>.01){const q=g.createRadialGradient(sx,sy,8*sc,sx,sy,R*.62);q.addColorStop(0,`rgba(6,22,14,${.12*dark})`);q.addColorStop(.28,`rgba(5,18,12,${.62*dark})`);q.addColorStop(1,`rgba(3,10,7,${.95*dark})`);g.fillStyle=q;g.fillRect(0,0,w,h)}
+  g.save();g.scale(sc,sc);g.translate(-cam,oy);
+  g.globalAlpha=dark;bead(g,W,f,W.t,true);g.globalAlpha=1;
+  if(W.arc){const y=f(W.x),z=26+W.gap*.9+(calm?0:Math.random()*5),q=g.createRadialGradient(W.x,y-W.gap*.4,1,W.x,y-W.gap*.4,z*2.4);
+   q.addColorStop(0,'#fff');q.addColorStop(.16,'#d5f7ff');q.addColorStop(.4,'#74d9ff77');q.addColorStop(1,'#74d9ff00');g.fillStyle=q;g.fillRect(W.x-z*3,y-z*3,z*6,z*6);
+   for(let i=0;i<(calm?1:3);i++)sparks.push({x:W.x,y:y-4,a:(Math.random()-.5)*330,b:-Math.random()*260-40,l:.5+Math.random()*.4})}
+  g.lineWidth=2;g.strokeStyle='#ffc861';g.beginPath();for(const p of sparks){g.moveTo(p.x,p.y);g.lineTo(p.x-p.a*.025,p.y-p.b*.025)}g.stroke();
+  const tip=!W.begun?'Press here and hold':W.done?'':W.stuck?'Stuck! Pull up':!W.held?'Press and hold to restart':!W.arc?'Too far, move closer':W.gap>GAP+13?'Too far':W.gap<GAP-11?'Too close':W.t<.5?'':W.v<62?'Speed up':W.v>150?'Slow down':'Good';
+  if(tip&&S.phase=='weld'){g.font='800 24px Saira,sans-serif';g.textAlign='center';g.lineJoin='round';g.lineWidth=6;g.strokeStyle='#1c0705';const tx=clamp(W.x,cam+150,cam+w/sc-150),ty=f(W.x)+72;g.strokeText(tip,tx,ty);g.fillStyle=tip=='Good'?'#8fe6ff':'#fff';g.fillText(tip,tx,ty);g.textAlign='left'}
+  g.restore();
+ }
+}
+function torch(t){
+ g.save();g.translate(t.x,t.y);g.rotate(.42);
+ if(ROUNDS[t.r].burn){const len=Math.max(70,190-t.t*10);g.fillStyle='#8d8276';g.fillRect(-4,-len,8,len-10);g.fillStyle='#d9d4c9';g.fillRect(-2,-12,4,12);g.translate(0,-len+50);g.fillStyle='#26211f';g.beginPath();g.roundRect(-13,-90,26,46,6);g.fill()}
+ else{g.fillStyle='#d9a066';g.fillRect(-1.5,-14,3,14);const q=g.createLinearGradient(-13,0,13,0);q.addColorStop(0,'#8a5a30');q.addColorStop(.35,'#f0c08a');q.addColorStop(1,'#84542b');g.fillStyle=q;g.beginPath();g.moveTo(-9,-10);g.lineTo(9,-10);g.lineTo(13,-58);g.lineTo(-13,-58);g.fill();g.fillStyle='#26211f';g.beginPath();g.roundRect(-11,-98,22,42,5);g.fill()}
+ /* glove */
+ g.strokeStyle='#1b1816';g.lineWidth=14;g.lineCap='round';g.beginPath();g.moveTo(0,-95);g.quadraticCurveTo(10,-190,120,-260);g.stroke();
+ g.fillStyle='#d9a441';g.beginPath();g.roundRect(-30,-150,62,62,20);g.fill();
+ g.fillStyle='#b98427';for(let i=0;i<3;i++){g.beginPath();g.roundRect(-34,-144+i*18,44,14,7);g.fill()}
+ g.fillStyle='#8c3b22';g.beginPath();g.moveTo(-20,-146);g.lineTo(34,-138);g.lineTo(70,-215);g.lineTo(-6,-232);g.fill();
+ g.restore();
+}
+function gauges(){const on=W&&W.begun&&!W.done;
+ $('gd').style.left=(on?clamp(50+(W.gap-GAP)/40*50,1,99):50)+'%';
+ $('gs').style.left=(on?clamp(50+Math.log(Math.max(W.v,1)/IDEAL)/1.1*50,1,99):50)+'%'}
+
+/* ---------- loop ---------- */
+let last=0,acc=0;
+function frame(t){
+ const dt=Math.min(.1,(t-last)/1000||0);last=t;acc+=dt;
+ while(acc>=1/120){if(W&&S.phase=='weld'){step(W,1/120);if(W.done){finish();break}}acc-=1/120}
+ for(const p of sparks){p.x+=p.a*dt;p.y+=p.b*dt;p.b+=700*dt;p.l-=dt}sparks=sparks.filter(p=>p.l>0);
+ scene();gauges();hum();if(S.phase=='press'&&press)pull(dt);requestAnimationFrame(frame);
+}
+
+/* ---------- pointer: the torch moves by how far you drag, so a finger never covers it ---------- */
+let pid=null,lx=0,ly=0;
+cv.addEventListener('pointerdown',e=>{
+ if(S.phase!='weld'||!W||W.done||pid!=null)return;audio();
+ const b=cv.getBoundingClientRect();
+ if(!W.begun&&e.clientX-b.left>w*.3){$('where').textContent='Start on the left side';return}
+ where();pid=e.pointerId;lx=e.clientX;ly=e.clientY;try{cv.setPointerCapture(pid)}catch{}
+ W.begun=W.held=true;
+});
+cv.addEventListener('pointermove',e=>{if(e.pointerId!==pid||!W)return;
+ W.tx=clamp(W.tx+(e.clientX-lx)*900/(w*.8),X0-20,END+5);W.ty+=(e.clientY-ly)/sc;lx=e.clientX;ly=e.clientY});
+const up=e=>{if(e.pointerId===pid){pid=null;if(W)W.held=false}};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+
+/* ---------- screens ---------- */
+const where=()=>{$('where').textContent=practice&&S.phase=='weld'?'Practice':S.players.length&&S.phase!='menu'&&S.phase!='final'?`Round ${S.round+1} of 3${S.phase=='weld'?', '+order()[S.turn].name:''}`:''};
+function show(html,wide){card.className=wide?'wide':'';$('gauges').hidden=!!wide;card.innerHTML=html;$('over').hidden=false;$('over').scrollTop=0;where()}
+/* someone different goes first each round; the robot welds off screen */
+const order=()=>{const p=S.players.filter(p=>!p.bot),k=S.round%p.length;return[...p.slice(k),...p.slice(0,k)]};
+const total=i=>S.welds.reduce((s,r)=>s+(r[i]?.hold||0),0);
+
+function menu(){
+ S.phase='menu';S.players=[];practice=false;W=newWeld(0);const best=load('best',null);
+ show(`<h2>Who can weld the strongest bead?</h2><p>Take turns welding the same joint. Then the press pulls every weld until it snaps. The most pounds after three rounds wins.</p>
+ <div id="names"></div><label class="bot"><input type="checkbox" id="bot" ${S.bot?'checked':''}>Add Rusty the shop robot</label>
+ <div class="row"><button id="go">Start the contest</button><button class="plain" id="add">Add player</button><button class="plain" id="prac">Practice first</button></div>
+ ${best?`<p style="margin:16px 0 0">Strongest weld on this device: <b>${lb(best.hold)}</b> by ${esc(best.name)}</p>`:''}`);
+ const draw=()=>{$('names').innerHTML=S.names.map((n,i)=>`<div class="who"><i style="background:${COL[i]}"></i><input id="p${i}" maxlength="14" aria-label="Player ${i+1} name" placeholder="Player ${i+1}" value="${esc(n)}">${S.names.length>1?`<button class="plain" data-x="${i}" aria-label="Remove player ${i+1}">✕</button>`:''}</div>`).join('');$('add').hidden=S.names.length>=5};
+ draw();
+ $('names').oninput=e=>{S.names[+e.target.id.slice(1)]=e.target.value};
+ $('names').onclick=e=>{const x=e.target.dataset.x;if(x!=null){S.names.splice(+x,1);draw()}};
+ $('add').onclick=()=>{S.names.push('');draw();$('p'+(S.names.length-1)).focus()};
+ $('bot').onchange=e=>S.bot=e.target.checked;
+ $('prac').onclick=()=>{audio();practice=true;turn()};
+ $('go').onclick=()=>{audio();save('names',S.names);save('bot',S.bot);
+  S.players=S.names.map((n,i)=>({name:n.trim()||'Player '+(i+1),c:COL[i]}));if(S.bot)S.players.push({name:'Rusty',c:COL[5],bot:true});
+  S.round=S.turn=0;S.welds=[[],[],[]];turn()};
+}
+function turn(){
+ S.phase='turn';const r=practice?0:S.round,R=ROUNDS[r];W=newWeld(r);sparks=[];
+ show(`<h2>${practice?'Practice weld':esc(order()[S.turn].name)+', you’re up'}</h2><p><b>${R.n}.</b> ${R.d}</p>
+ <p>Press on the left side, hold, and drag right for about 8 seconds. Keep both markers in the pale zone. Letting go leaves a weak spot.</p>
+ <div class="row"><button id="ready">Hood down</button>${practice?'<button class="plain" id="back">Back</button>':''}</div>`);
+ $('ready').onclick=()=>{audio();S.phase='weld';$('over').hidden=true;where()};
+ if(practice)$('back').onclick=menu;
+}
+function finish(){
+ pid=null;W.held=false;const res=pack(W);S.phase='done';
+ if(practice){show(`<h2>It held ${lb(res.hold)}</h2><p>${res.why} A perfect weld holds ${lb(MAX)}.</p><canvas id="pc" style="width:100%;height:80px;display:block"></canvas><div class="row"><button id="again">Practice again</button><button class="plain" id="back">Back to the contest</button></div>`);
+  plate($('pc'),res,1);$('again').onclick=turn;$('back').onclick=menu;return}
+ const o=order(),me=o[S.turn];S.welds[S.round][S.players.indexOf(me)]=res;S.turn++;
+ const nx=o[S.turn];
+ if(nx){turn();return}
+ S.players.forEach((p,i)=>{if(p.bot)S.welds[S.round][i]=pack(botWeld(S.round))});
+ toPress();
+}
+/* one welded plate on the press; k=1 is broken */
+function plate(c,res,k){
+ const b=c.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);if(!b.width)return;c.width=b.width*d;c.height=b.height*d;const q=c.getContext('2d');q.scale(d,d);
+ const H=b.height,m=H/2,s=b.width/860,open=k*9,cx=(res.at*10+35)*s;
+ const jag=x=>Math.sin(x*.21)*3+Math.sin(x*.53)*2;
+ for(const side of[-1,1]){q.save();q.translate(0,side*open/2);q.beginPath();
+  q.moveTo(0,side<0?0:H);for(let x=0;x<=b.width;x+=6)q.lineTo(x,m+(k?jag(x):0));q.lineTo(b.width,side<0?0:H);q.closePath();q.clip();
+  const l=q.createLinearGradient(0,0,0,H);l.addColorStop(0,'#dfe5e5');l.addColorStop(1,'#859094');q.fillStyle=l;q.fillRect(0,0,b.width,H);q.fillStyle='#2a2f31';q.fillRect(0,m-2,b.width,4);
+  q.translate(0,m);q.scale(s,Math.min(1,s*1.25));q.translate(-70,0);bead(q,res,()=>0,null);q.restore()}
+ if(k){q.fillStyle='#a52a1c';q.beginPath();q.moveTo(cx,m+12);q.lineTo(cx-8,H-3);q.lineTo(cx+8,H-3);q.fill()}
+}
+let L=0,rows=[];
+function toPress(){
+ S.phase='press';press=0;L=0;
+ show(`<h2>Into the press</h2><p id="pt">Every weld from round ${S.round+1} gets pulled at once. Last one holding wins the round.</p>
+ ${S.players.map((p,i)=>`<div class="pl"><div class="n"><i style="background:${p.c}"></i>${esc(p.name)}</div><output id="o${i}">0 lb</output><canvas id="k${i}"></canvas><small id="y${i}"></small></div>`).join('')}
+ <div class="row"><button id="pull">Pull them</button></div>`,true);
+ rows=S.players.map((_,i)=>({res:S.welds[S.round][i],broke:false}));rows.forEach((r,i)=>plate($('k'+i),r.res,0));
+ $('pull').onclick=()=>{audio();$('pull').hidden=true;press=1};
+}
+function pull(dt){
+ L+=dt*(4000+L*.16);let left=0;
+ rows.forEach((r,i)=>{if(r.broke)return;
+  if(L>=r.res.hold){r.broke=true;$('o'+i).textContent=lb(r.res.hold);$('y'+i).textContent=r.res.why;plate($('k'+i),r.res,1);snap();
+   const b=load('best',null);if(!S.players[i].bot&&(!b||r.res.hold>b.hold))save('best',{name:S.players[i].name,hold:r.res.hold})}
+  else{left++;$('o'+i).textContent=lb(L)}});
+ if(left)return;press=0;
+ const top=Math.max(...rows.map(r=>r.res.hold)),win=S.players.filter((_,i)=>rows[i].res.hold===top);
+ card.querySelector('h2').textContent=win.map(p=>p.name).join(' and ')+(S.players.length>1?(win.length>1?' tie the round':' wins the round'):' held '+lb(top));
+ $('pt').textContent=S.players.length>1?'Totals so far: '+S.players.map((p,i)=>p.name+' '+lb(total(i))).join(', '):`A perfect weld holds ${lb(MAX)}.`;
+ $('pull').textContent=S.round<2?'Next round: '+ROUNDS[S.round+1].n:'See who won';$('pull').hidden=false;
+ $('pull').onclick=()=>{if(S.round<2){S.round++;S.turn=0;turn()}else final()};
+ $('over').scrollTo({top:0,behavior:calm?'auto':'smooth'});
+}
+function final(){
+ S.phase='final';const l=S.players.map((p,i)=>({...p,t:total(i)})).sort((a,b)=>b.t-a.t),win=l.filter(p=>p.t===l[0].t);
+ show(`<h2>${l.length<2?'Your total: '+lb(l[0].t):win.length>1?'It’s a tie: '+win.map(p=>esc(p.name)).join(' and '):esc(l[0].name)+' wins the shop'}</h2>
+ <p>${l.length>1&&win.length<2?`Won by ${lb(l[0].t-l[1].t)} over three welds.`:'Three welds, all the way to breaking.'}</p>
+ ${l.map(p=>`<div class="pl"><div class="n"><i style="background:${p.c}"></i>${esc(p.name)}</div><output>${lb(p.t)}</output><div class="tot"><div style="width:${p.t/(3*MAX)*100}%;background:${p.c}"></div></div></div>`).join('')}
+ <div class="row"><button id="re">Rematch</button><button class="plain" id="new">Change players</button></div>`,true);
+ $('re').onclick=()=>{S.round=S.turn=0;S.welds=[[],[],[]];turn()};$('new').onclick=menu;
+}
+function start(d){
+ if(d?.S?.players){S=d.S;practice=!!d.practice}
+ const p=S.phase;
+ if(p=='press')toPress();else if(p=='final')final();else if(p!='menu'&&(practice||S.players.length))turn();else menu();
+ requestAnimationFrame(frame);
+}
+window.claude?.hot?.snapshot?.(()=>({S,practice}));
+if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
