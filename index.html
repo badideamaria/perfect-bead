@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Perfect Bead</title>
-<meta name="claude:search" content="Perfect Bead is a pass-and-play welding contest for one to six players. Each player drags a torch along a steel joint, holding a steady speed and distance, over three rounds. A press then pulls every weld until it breaks, and the most total pounds wins. Red welding-shop look, with a dark helmet view, sparks and sound.">
+<meta name="claude:search" content="Perfect Bead is a pass-and-play welding contest for one to six players. Each player drags a torch along a steel joint, holding a steady speed and distance, over three rounds. A press then pulls every weld until it breaks, and the most total pounds wins. The best contest totals go on a shared Top 10 under three initials. Red welding-shop look, with a dark helmet view, sparks and sound.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Saira:wght@400;600;800&display=swap">
 <style>
@@ -49,6 +49,15 @@ label.bot input{width:22px;height:22px;accent-color:var(--red)}
 .pl small{grid-column:1/-1;font-size:14px;min-height:21px}
 .pl .tot{grid-column:1/-1;height:22px;background:#c3c9c7;border-radius:3px;overflow:hidden}
 .pl .tot div{height:100%}
+h3{font:800 22px/1.2 Saira,system-ui,sans-serif;margin:22px 0 6px}
+#board ol{list-style:none;margin:0;padding:0;columns:2 230px;column-gap:28px}
+#board li{display:grid;grid-template-columns:28px 1fr auto;gap:8px;padding:6px 8px;border-top:2px solid #b7bdbb;break-inside:avoid;font-weight:600;font-variant-numeric:tabular-nums}
+#board li.me{background:var(--red);color:#fff}
+.claim{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:10px 0}
+.claim label{flex:1 1 200px;font-weight:600}
+.claim input{width:84px;min-height:46px;text-align:center;text-transform:uppercase;font:800 20px Saira,system-ui,sans-serif;border:2px solid var(--ink);border-radius:5px;background:#fff;color:var(--ink)}
+.claim small{flex-basis:100%;font-size:14px}
+.claim small:empty{display:none}
 @media(max-width:520px){h1{font-size:21px}header{gap:8px;padding:6px 12px}#where{font-size:14px;line-height:1.2}}
 </style>
 </head>
@@ -243,7 +252,7 @@ function menu(){
  S.phase='menu';S.players=[];practice=false;W=newWeld(0);const best=load('best',null);
  show(`<h2>Who can weld the strongest bead?</h2><p>Take turns welding the same joint. Then the press pulls every weld until it snaps. The most pounds after three rounds wins.</p>
  <div id="names"></div><label class="bot"><input type="checkbox" id="bot" ${S.bot?'checked':''}>Add Rusty the shop robot</label>
- <div class="row"><button id="go">Start the contest</button><button class="plain" id="add">Add player</button><button class="plain" id="prac">Practice first</button></div>
+ <div class="row"><button id="go">Start the contest</button><button class="plain" id="add">Add player</button><button class="plain" id="prac">Practice first</button><button class="plain" id="tops">Top 10</button></div>
  ${best?`<p style="margin:16px 0 0">Strongest weld on this device: <b>${lb(best.hold)}</b> by ${esc(best.name)}</p>`:''}`);
  const draw=()=>{$('names').innerHTML=S.names.map((n,i)=>`<div class="who"><i style="background:${COL[i]}"></i><input id="p${i}" maxlength="14" aria-label="Player ${i+1} name" placeholder="Player ${i+1}" value="${esc(n)}">${S.names.length>1?`<button class="plain" data-x="${i}" aria-label="Remove player ${i+1}">✕</button>`:''}</div>`).join('');$('add').hidden=S.names.length>=5};
  draw();
@@ -251,10 +260,11 @@ function menu(){
  $('names').onclick=e=>{const x=e.target.dataset.x;if(x!=null){S.names.splice(+x,1);draw()}};
  $('add').onclick=()=>{S.names.push('');draw();$('p'+(S.names.length-1)).focus()};
  $('bot').onchange=e=>S.bot=e.target.checked;
+ $('tops').onclick=topScreen;
  $('prac').onclick=()=>{audio();practice=true;turn()};
  $('go').onclick=()=>{audio();save('names',S.names);save('bot',S.bot);
   S.players=S.names.map((n,i)=>({name:n.trim()||'Player '+(i+1),c:COL[i]}));if(S.bot)S.players.push({name:'Rusty',c:COL[5],bot:true});
-  S.round=S.turn=0;S.welds=[[],[],[]];turn()};
+  S.round=S.turn=0;S.welds=[[],[],[]];tickets();turn()};
 }
 function turn(){
  S.phase='turn';const r=practice?0:S.round,R=ROUNDS[r];W=newWeld(r);sparks=[];
@@ -313,8 +323,47 @@ function final(){
  show(`<h2>${l.length<2?'Your total: '+lb(l[0].t):win.length>1?'It’s a tie: '+win.map(p=>esc(p.name)).join(' and '):esc(l[0].name)+' wins the shop'}</h2>
  <p>${l.length>1&&win.length<2?`Won by ${lb(l[0].t-l[1].t)} over three welds.`:'Three welds, all the way to breaking.'}</p>
  ${l.map(p=>`<div class="pl"><div class="n"><i style="background:${p.c}"></i>${esc(p.name)}</div><output>${lb(p.t)}</output><div class="tot"><div style="width:${p.t/(3*MAX)*100}%;background:${p.c}"></div></div></div>`).join('')}
+ <div id="claims"></div><div id="board"></div>
  <div class="row"><button id="re">Rematch</button><button class="plain" id="new">Change players</button></div>`,true);
- $('re').onclick=()=>{S.round=S.turn=0;S.welds=[[],[],[]];turn()};$('new').onclick=menu;
+ $('re').onclick=()=>{S.round=S.turn=0;S.welds=[[],[],[]];tickets();turn()};$('new').onclick=menu;
+ claims();
+}
+/* ---------- the shared Top 10 (the backend is in scores-backend/) ---------- */
+const API='https://usgkkuom7fwrrvdqkakkiidbia0wagsy.lambda-url.us-east-2.on.aws',LIST=location.hostname==='localhost'?'/scores/test':'/scores';
+const ask=(path,o)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);return fetch(API+path,{signal:c.signal,...o}).then(async r=>({ok:r.ok,d:await r.json()})).finally(()=>clearTimeout(t))};
+/* each person gets a ticket when the contest starts, and it's good for one score */
+function tickets(){
+ const m=S.tickets={};S.sent={};S.players.forEach((p,i)=>{if(!p.bot)ask('/start').then(r=>{m[i]=r.d.ticket}).catch(()=>{})});
+}
+function drawBoard(l,me){
+ const b=$('board');if(!b)return;
+ b.innerHTML='<h3>Top 10</h3>'+(l?l.length?'<ol>'+l.map((r,i)=>`<li${i+1===me?' class="me"':''}><span>${i+1}</span><span>${esc(r.initials)}</span><span>${lb(+r.score)}</span></li>`).join('')+'</ol>':'<p>Nobody is on the list yet. First one on gets the top spot.</p>':'<p>The Top 10 can’t be reached right now. Your contest still counts.</p>');
+}
+const getBoard=()=>ask(LIST).then(r=>{if(!r.ok||!Array.isArray(r.d.scores))throw 0;return r.d.scores});
+function topScreen(){
+ S.phase='menu';show('<h2>Strongest welders</h2><p>Total pounds over a full three-round contest, from everyone who plays.</p><div id="board"><p>Loading the list</p></div><div class="row"><button id="back">Back</button></div>');
+ $('back').onclick=menu;getBoard().then(l=>drawBoard(l),()=>drawBoard(null));
+}
+function claims(){
+ const box=$('claims'),sent=S.sent||(S.sent={});
+ getBoard().then(l=>{
+  if($('claims')!==box)return;drawBoard(l);
+  const makes=(t,l)=>t>0&&(l.length<10||t>+l[l.length-1].score);
+  S.players.forEach((p,i)=>{
+   const t=Math.round(total(i));if(p.bot||sent[i]||!makes(t,l))return;
+   const f=document.createElement('form');f.className='claim';
+   f.innerHTML=`<label for="in${i}">${esc(p.name)} made the Top 10. Enter 3 letters:</label><input id="in${i}" maxlength="3" autocomplete="off" autocapitalize="characters" spellcheck="false"><button>Save</button><small role="status"></small>`;
+   box.append(f);const inp=f.querySelector('input'),btn=f.querySelector('button'),msg=f.querySelector('small');
+   f.onsubmit=e=>{e.preventDefault();const v=inp.value.trim().toUpperCase();
+    if(!/^[A-Z]{3}$/.test(v)){msg.textContent='It needs exactly 3 letters.';return}
+    if(!S.tickets?.[i]){msg.textContent='This contest started offline, so it can’t go on the list.';return}
+    btn.disabled=true;msg.textContent='Saving';
+    ask(LIST,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({initials:v,score:t,ticket:S.tickets[i]})}).then(r=>{
+     if(r.ok){sent[i]=1;f.remove();drawBoard(r.d.scores,r.d.place);return}
+     btn.disabled=false;msg.textContent={bad_initials:'Pick different letters.',slow_down:'Too many scores from here. Try again in an hour.',not_believable:'The list didn’t accept this score.'}[r.d.error]||'That didn’t save. Try again.';
+    }).catch(()=>{btn.disabled=false;msg.textContent='That didn’t save. Check your connection and try again.'})};
+  });
+ }).catch(()=>{if($('claims')===box)drawBoard(null)});
 }
 function start(d){
  if(d?.S?.players){S=d.S;practice=!!d.practice}
