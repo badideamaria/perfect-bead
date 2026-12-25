@@ -333,7 +333,9 @@ const API='https://usgkkuom7fwrrvdqkakkiidbia0wagsy.lambda-url.us-east-2.on.aws'
 const ask=(path,o)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);return fetch(API+path,{signal:c.signal,...o}).then(async r=>({ok:r.ok,d:await r.json()})).finally(()=>clearTimeout(t))};
 /* each person gets a ticket when the contest starts, and it's good for one score */
 function tickets(){
- const m=S.tickets={};S.sent={};S.players.forEach((p,i)=>{if(!p.bot)ask('/start').then(r=>{m[i]=r.d.ticket}).catch(()=>{})});
+ const m=S.tickets={};S.sent={};
+ const get=(i,n)=>{if(S.tickets===m)ask('/start').then(r=>{if(!r.d.ticket)throw 0;m[i]=r.d.ticket}).catch(()=>{if(n<20)setTimeout(get,3000,i,n+1)})};
+ S.players.forEach((p,i)=>{if(!p.bot)get(i,0)});
 }
 function drawBoard(l,me){
  const b=$('board');if(!b)return;
